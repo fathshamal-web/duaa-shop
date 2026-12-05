@@ -43,9 +43,27 @@ jobs:
           json.dump(out, open("pages/search.json", "w"), indent=1)
           PY
           python3 probe.py
-          UA="Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-          curl -sSL -A "$UA" -o pages/k_nesto.html -w "nesto %{http_code}\n" "https://www.kimbino.ae/nesto/" || true
-          curl -sSL -A "$UA" -o pages/k_rice.html -w "rice %{http_code}\n" "https://www.kimbino.ae/search/?q=rice" || true
+          cat > deep.py <<'PY'
+          import json, re, urllib.parse, urllib.request, http.cookiejar, collections
+          UA = "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+          jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          ref = "https://d4donline.com/en/uae/abu-dhabi/products"
+          html = op.open(urllib.request.Request(ref, headers={"User-Agent": UA})).read().decode()
+          tok = re.search(r'name="csrf-token" content="([^"]+)"', html).group(1); param = re.search(r'name="csrf-param" content="([^"]+)"', html).group(1)
+          m = re.search(r'id="country"[^>]*value="([^"]*)"', html); country = m.group(1) if m else ""
+          out = {}
+          for q in ["nesto", "rice", "nesto rice", "nesto chicken"]:
+              rows = []
+              for off in range(0, 1200, 20):
+                  body = urllib.parse.urlencode({"search": q, "offset": off, "limit": 20, "country": country, param: tok}).encode()
+                  req = urllib.request.Request("https://d4donline.com/products/search", data=body, headers={"User-Agent": UA, "X-CSRF-Token": tok, "X-Requested-With": "XMLHttpRequest", "Referer": ref, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "Origin": "https://d4donline.com"})
+                  it = json.loads(op.open(req).read().decode()).get("items") or []
+                  rows += [{"price": x.get("price"), "store": x.get("text_footer_en"), "desc": str(x.get("description") or "").split("\n")[0][:100], "to": x.get("valid_to"), "url": x.get("url")} for x in it]
+                  if len(it) < 20: break
+              out[q] = rows; print(q, len(rows), collections.Counter(r["store"] for r in rows).most_common(4))
+          json.dump(out, open("pages/deep.json", "w"))
+          PY
+          python3 deep.py
       - name: Save results to probe branch
         run: |
           cd pages
