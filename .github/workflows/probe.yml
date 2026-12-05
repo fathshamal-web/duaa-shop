@@ -44,9 +44,8 @@ jobs:
           PY
           python3 probe.py
           UA="Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-          for u in "https://www.moet.gov.ae/en/essential-goods-prices-platform" "https://www.moet.gov.ae/essential-goods-prices-platform"; do
-            n=$(echo "$u" | sed 's#https://www.moet.gov.ae/##; s#[^a-z0-9]#_#g'); curl -sSL -A "$UA" --max-time 40 -o "pages/m_$n.html" -w "$u %{http_code} %{size_download} %{url_effective}\n" "$u" || echo "$u failed"
-          done
+          curl -sSL -A "$UA" -o pages/k_nesto.html -w "nesto %{http_code}\n" "https://www.kimbino.ae/nesto/" || true
+          curl -sSL -A "$UA" -o pages/k_rice.html -w "rice %{http_code}\n" "https://www.kimbino.ae/search/?q=rice" || true
       - name: Save results to probe branch
         run: |
           cd pages
