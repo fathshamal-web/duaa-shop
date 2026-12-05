@@ -322,7 +322,7 @@ function nearestArea(la,lo){let best=null;
     const d=Math.hypot(la-v[0],(lo-v[1])*Math.cos(la*Math.PI/180));if(!best||d<best.d)best={e,a,d}}
   return best}
 function applyLoc(la,lo){const best=nearestArea(la,lo);if(best)st.gps={lat:la,lon:lo,area:best.a,at:Date.now()};
-  if(best&&best.d<0.6){st.emirate=best.e;st.area=best.a;save();renderLoc();$("locText").textContent="📍 You're near "+best.a+", "+best.e+".";loadNearShops()}
+  if(best&&best.d<0.6){st.emirate=best.e;st.area=best.a;save();renderLoc();$("locText").textContent="📍 You're near "+best.a+", "+best.e+".";showShops()}
   else $("locText").textContent="You seem to be outside the UAE areas I know. Pick one below."}
 let locWait=null;
 function locate(){ // resolves when the location attempt finishes (success or not)
@@ -687,7 +687,53 @@ async function loadNearShops(){
     out.appendChild(el("div","note","Distances are approximate, by area. Instagram and Facebook open a search for the shop: pick the page with the blue tick."));
   }catch(e){out.textContent="Couldn't load brochures ("+e.message+"). Check your internet and tap Show again."}
 }
-$("shopsBtn").onclick=loadNearShops;
+// Nesto puts its flyers on its own site (nestooffers.com), not on D4D, so we ask its API directly.
+const NESTO="https://admin.nestooffers.com/api";
+async function nestoStores(){
+  try{const c=JSON.parse(localStorage.getItem("nestoStores")||"null");if(c&&Date.now()-c.at<7*864e5)return c.list}catch(e){}
+  const list=[];
+  for(const loc of [5,7,1,4,3,2,6]){
+    try{const j=JSON.parse(await postForm(NESTO+"/stores","location_id="+loc+"&lang_id=1",null,null));
+      (j.data||[]).forEach(s=>{const m=String(s.map||"").match(/!2d([\d.]+)!3d([\d.]+)/);const p=m?{la:+m[2],lo:+m[1]}:pointFor(s.name);
+        if(p)list.push({id:s.id,name:String(s.name).replace(/\s*,\s*/g," ").replace(/\s+/g," ").trim(),la:p.la,lo:p.lo})})}catch(e){}
+  }
+  if(list.length)try{localStorage.setItem("nestoStores",JSON.stringify({at:Date.now(),list}))}catch(e){}
+  return list;
+}
+async function nestoCard(me){
+  const stores=(await nestoStores()).map(s=>({...s,km:kmBetween(me,s)})).sort((a,b)=>a.km-b.km).slice(0,2);
+  if(!stores.length)return null;
+  const c=el("div","shopcard");const h=el("div");h.appendChild(el("span","sname","Nesto"));h.appendChild(el("span","km",kmText(stores[0].km,me.src)));c.appendChild(h);
+  c.appendChild(el("div","where","📍 "+stores[0].name));
+  const seen=new Set();let n=0;
+  for(const s of stores){
+    let j;try{j=JSON.parse(await postForm(NESTO+"/deal-of-the-week","store_id="+s.id+"&lang_id=1",null,null))}catch(e){continue}
+    (j.data||[]).forEach(o=>{const pdf=(o.pdfs||[])[0];const url=pdf?pdf.pdf_url:o.image;if(!url||seen.has(url)||n>=4)return;seen.add(url);n++;
+      const end=o.end_date?new Date(o.end_date.replace(" ","T")):null;const days=end?Math.max(0,Math.ceil((end-Date.now())/864e5)):null;
+      const r=el("div","flyer");
+      if(o.image){const im=el("img");im.src=o.image;im.loading="lazy";im.style.cssText="width:44px;height:44px;object-fit:cover;border-radius:6px;margin-right:8px";r.appendChild(im)}
+      r.appendChild(el("span",null,o.name+(stores.length>1&&s!==stores[0]?" ("+s.name.replace(/^Nesto Hypermarket\s*/i,"")+")":"")+(days!=null?" · "+days+" days left":"")));
+      const b=el("button",null,"See offer");b.onclick=()=>window.Native&&window.Native.openUrl(url);r.appendChild(b);c.appendChild(r)});
+  }
+  if(!n)c.appendChild(el("div","note","No Nesto flyer is up for this branch right now."));
+  const bt=el("div","sbtns");const mk=(t,u)=>{const b=el("button",null,t);b.onclick=()=>window.Native&&window.Native.openUrl(u);return b};
+  bt.appendChild(dirBtn("Nesto",stores[0].name,"📍 Go"));bt.appendChild(mk("Nesto site","https://nestooffers.com/"));
+  bt.appendChild(mk("Instagram",igUrl("Nesto Hypermarket")));bt.appendChild(mk("Facebook",fbUrl("Nesto Hypermarket")));
+  c.appendChild(bt);return c;
+}
+$("shopsBtn").onclick=()=>showShops();
+async function showShops(){
+  await loadNearShops();
+  const me=userPt(null);if(!me)return;const out=$("shopsOut");
+  try{const c=await nestoCard(me);if(!c)return;
+    [...out.querySelectorAll(".shopcard")].forEach(x=>{const s=x.querySelector(".sname");if(s&&/nesto/i.test(s.textContent))x.remove()});
+    if(!out.querySelector(".shopcard"))out.textContent="";
+    const cards=[...out.querySelectorAll(".shopcard")];
+    const kmOf=x=>{const t=(x.querySelector(".km")||{}).textContent||"";const m=t.match(/[\d.]+/);return /in your area|under 1/.test(t)?0:m?+m[0]:99};
+    const myKm=kmOf(c);const after=cards.find(x=>kmOf(x)>myKm);
+    if(after)out.insertBefore(c,after);else{const note=out.querySelector(".note:last-child");note&&note.parentNode===out?out.insertBefore(c,note):out.appendChild(c)}
+  }catch(e){}
+}
 $("moetBtn").onclick=()=>window.Native&&window.Native.openUrl(MOET_PAGE);
 function mapsUrl(store,branch){
   const L=st.last||{};

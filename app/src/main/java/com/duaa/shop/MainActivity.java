@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
                     URL u = new URL(url);
                     if (!"https".equals(u.getProtocol())) throw new Exception("https only");
                     String host = u.getHost();
-                    if (!(host.endsWith("d4donline.com") || host.endsWith("clicflyer.com") || host.endsWith("kimbino.ae") || host.endsWith("moet.gov.ae"))) throw new Exception("host not allowed");
+                    if (!(host.endsWith("d4donline.com") || host.endsWith("clicflyer.com") || host.endsWith("kimbino.ae") || host.endsWith("moet.gov.ae") || host.equals("admin.nestooffers.com"))) throw new Exception("host not allowed");
                     c = (HttpURLConnection) u.openConnection();
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(25000);
@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
                         c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
                         c.setRequestProperty("X-Requested-With", "XMLHttpRequest");
                         c.setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01");
-                        c.setRequestProperty("Origin", "https://d4donline.com");
+                        if (host.endsWith("d4donline.com")) c.setRequestProperty("Origin", "https://d4donline.com");
                         if (csrf != null) c.setRequestProperty("X-CSRF-Token", csrf);
                         if (referer != null) c.setRequestProperty("Referer", referer);
                         byte[] out = body.getBytes(StandardCharsets.UTF_8);
