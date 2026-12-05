@@ -418,7 +418,7 @@ const EXTRA_PTS=[
  [["danet"],24.430,54.430],[["khalifa park"],24.420,54.465],[["bain al jessrain","between two bridges"],24.410,54.500],
  [["raha"],24.448,54.610],[["yas"],24.495,54.605],[["khalifa city","khalifa a","khalifa b"],24.420,54.580],[["shakhbout","shakbout"],24.360,54.650],
  [["mohammed bin zayed","mbz","shabiya","shabia","me-10","me-11","me-12","me 11","me 12"],24.335,54.555],
- [["musaffah","mussafah","musafah","m-26","m26","m 26","m37","m-37","icad","mw4","sanayya","sanaiya musaffah"],24.355,54.505],
+ [["musaffah","mussafah","musafah","musaffa","mussafa","m-26","m26","m 26","m37","m-37","icad","mw4","sanayya","sanaiya musaffah"],24.355,54.505],
  [["baniyas","bani yas"],24.300,54.640],[["shamkha"],24.390,54.700],[["falah"],24.440,54.730],[["reef"],24.455,54.680],
  [["mafraq","hameem"],24.280,54.580],[["madinat zayed","western region","dhafra"],23.690,53.700],[["ruwais"],24.110,52.730],
  [["al ain"],24.207,55.744],
@@ -492,6 +492,7 @@ const MOET_API=MOET_PAGE+"?p_p_id=com_moet_market_analysis_dashboard_web_MarketA
 const MOET_EM={"Ajman":"1","Sharjah / Ajman":"5","Dubai":"2","Abu Dhabi":"3","Ras al Khaimah":"4","Al Ain":"6"};
 const MOET_RES=MOET_PAGE+"?p_p_id=com_moet_market_analysis_dashboard_web_MarketAnalysisDashboardWebPortlet_INSTANCE_wpmd&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_cacheability=cacheLevelPage&p_p_resource_id=";
 const moetBr={};
+const CHAINS=[/nesto/i,/lulu/i,/^(hm|sm) ae|carrefour/i,/kmhyper|safaexps|safa |k\.?m trading/i,/al maya/i,/spinneys/i,/choithram/i,/union coop|coop|co-op/i,/safeer/i,/geant|géant/i];
 // the ministry's branch list for the emirate; keep the ~8 nearest branches we can place on the map
 async function moetNearBranches(){
   const em=moetEm();const me=userPt(null);if(!em||!me)return [];
@@ -499,8 +500,14 @@ async function moetNearBranches(){
   if(moetBr[key])return moetBr[key];
   moetBr[key]=(async()=>{
     const list=JSON.parse(await get(MOET_RES+encodeURIComponent("/get/branches")+"&"+new URLSearchParams({[MOET_NS+"emirateId"]:em})));
-    return list.map(b=>{const p=pointFor(b.name);return p?{id:b.branchId,name:b.name,km:kmBetween(me,p)}:null})
-      .filter(b=>b&&b.km<=8).sort((x,y)=>x.km-y.km).slice(0,8);
+    const all=list.map(b=>{const p=pointFor(b.name);return p?{id:b.branchId,name:b.name,km:kmBetween(me,p)}:null})
+      .filter(Boolean).sort((x,y)=>x.km-y.km);
+    const near=all.filter(b=>b.km<=8).slice(0,8);
+    // big chains with no branch that close (e.g. Nesto, only in Musaffah): add their nearest branch within 25 km
+    let extra=0;
+    for(const re of CHAINS){if(extra>=4)break;if(near.some(b=>re.test(b.name)))continue;
+      const c=all.find(b=>re.test(b.name)&&b.km<=25);if(c){near.push(c);extra++}}
+    return near;
   })().catch(e=>{delete moetBr[key];return []});
   return moetBr[key];
 }
